@@ -1,0 +1,515 @@
+{
+  "name": "My workflow",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -880,
+        48
+      ],
+      "id": "34577b2e-c354-4993-be58-053d4e2a4c87",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "jsCode": "const apiBase = \"https://services.nvd.nist.gov/rest/json/cvehistory/2.0\";\n\n// เวลาปัจจุบัน UTC\nconst now = new Date();\n\n// เวลา 00:00 UTC ของวันนี้\nconst end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));\n\n// เวลา 00:00 UTC ของเมื่อวาน\nconst start = new Date(end.getTime() - 24 * 60 * 60 * 1000);\n\n// แปลงเวลาเป็น ISO 8601 พร้อม .000Z\nconst formatDate = (d) => d.toISOString().split('.')[0] + \".000Z\";\n\nconst startStr = formatDate(start);\nconst endStr = formatDate(end);\n\n// สร้าง URL\nconst url = `${apiBase}?changeStartDate=${startStr}&changeEndDate=${endStr}`;\n\n// ส่งออก\nreturn [\n  {\n    json: {\n      startDate: startStr,\n      endDate: endStr,\n      url: url\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -416,
+        48
+      ],
+      "id": "90192f2c-e14f-424c-9f19-bc599c7d9904",
+      "name": "Code"
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -208,
+        48
+      ],
+      "id": "a83e2c64-4975-4d42-8bf1-d62ccc2c2350",
+      "name": "HTTP Request",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "k21wijAtD2dUOsYF",
+          "name": "Bearer Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const changes = $input.first().json.cveChanges;\n\nconst result = changes.map(entry => {\n  const cveId = entry.change.cveId;\n  const timeCreated = entry.change.created;\n  \n  const descriptions = entry.change.details\n    ?.filter(d => d.type === 'Description')\n    ?.map(d => d.newValue) || [];\n\n  const description = descriptions.join('; ');\n\n  return { cveId, description, timeCreated };\n});\n\nreturn result.map(item => ({ json: item }));\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        48
+      ],
+      "id": "484f031d-9fbc-4921-85d2-5fada89c20b8",
+      "name": "Code1"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are a vulnerability analysis expert.Please read through the news and summarise it in a few sentestces in thai  {{ $json.title }}{{ $json.content }}",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.1,
+      "position": [
+        32,
+        -288
+      ],
+      "id": "da004b40-d016-4698-b755-53bcdbfa4d9d",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        32,
+        -96
+      ],
+      "id": "5ec662ec-2612-4306-ba0d-7592145894ac",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "2xAz9oSSXos6JSRG",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\n\nconst products = [\n  \"Nutanix\", \"Vmware\", \"Sophos\", \"CISCO\", \"Imperva\", \"Palo Alto Network\",\n  \"F5\", \"Arista\", \"Proxmox\", \"Microsoft Exchange\", \"Microsoft Hyper-V\",\n  \"Zimbra\", \"Fortinet\", \"OPNsense\", \"Citrix\", \"Ubuntu\", \"CentOS\",\n  \"Oracle Linux\", \"Oracle Solaris\", \"Microsoft Windows Server\",\n  \"MongoDB\", \"Veeam\", \"NsFocus\", \"Efficient iP\", \"Radware\",\n  \"Sandvine\", \"Nokia\", \"Git\",\"cis\",\"hyperconverged\", \"cloud\", \"virtualization\",     \"ESXi\", \"vSphere\", \"vCenter\",\"firewall\", \"antivirus\", \"endpoint protection\", \"router\", \"switch\", \"ASA\", \"Catalyst\",\"web application firewall\", \"WAF\", \"next-gen firewall\", \"threat prevention\",\"load balancer\", \"BIG-IP\", \"application delivery\",\n\"network switch\", \"data center\", \"cloud networking\",\"container\", \"Virtual Environment\",\"email server\", \"Outlook\", \"Microsoft 365\",\"Windows Server\", \"email collaboration\", \"mail server\",\"FortiGate\", \"network security\",\"open source\", \"remote desktop\", \"XenApp\", \"Workspace\",\"Linux\", \"distro\", \"Red Hat derivative\",\"Oracle\", \"enterprise server\",\"Unix\", \"Solaris\", \"enterprise OS\",\"Active Directory\", \"NoSQL\", \"database\", \"document store\",\"backup\", \"disaster recovery\", \"virtual machine backup\",\"DDoS protection\", \"application delivery controller\", \"ADC\",\n\"network analytics\", \"traffic management\", \"telecom\", \"network equipment\",\"5G\", \"version control\", \"repository\", \"code management\",\"CPU\", \"processor\", \"GPU\", \"network card\",\"firewall appliance\",\"load balancer appliance\", \"router hardware\", \"switch hardware\",\"server rack\", \"blade server\",\"storage array\", \"UPS\", \"power supply\",\"virtual machine\", \"containerization\", \"hypervisor\", \"firmware\",\"patch\", \"kernel\", \"protocol\", \"TCP/IP\", \"UDP\", \"HTTP\", \"HTTPS\",\"SSL\", \"TLS\", \"SSH\", \"VPN\", \"DNS\", \"DHCP\", \"IP address\", \"MAC address\",\"LAN\", \"WAN\", \"VLAN\", \"QoS\", \"SNMP\", \"Syslog\",\"penetration testing\", \"IDS\", \"IPS\", \"SIEM\", \"SOC\", \"zero trust\",\"endpoint detection\", \"threat intelligence\", \"malware\", \"ransomware\",\"phishing\", \"botnet\", \"firewall rule\", \"access control\", \"authentication\",\"authorization\", \"encryption\", \"decryption\", \"two-factor authentication\",\"MFA\", \"OAuth\",\"SAML\",\"AOS\",\"AHV\",\"Model\",\"vCenter\",\"ESXI\",\"Citrix\",\"Firewall\",\"IOS\",\"Cisco\",\"IOS\",\"Nexus 3000 Series\",\"Nexux 9000 Series\",\"NX-OS\",\"FXOS\",\"NX-OS\",\"FXOS\",\"WAF\",\"DBF Firewall\",\"PAN-OS\",\"BIG-IP\",\"Virtual Environment\",\"Exchange Server\",\"Windows Server\",\"Zimbra Collaboration 8\",\"Fortigate firewall\",\"OPN Sense\",\"Linux\",\"DDOS\",\"DNS\",\"Cloud\",\"Alteon\",\"iQ42080\",\"PL8840\",\"Nokia 1830\",\"PSS\",\"7050X3\",\"Series\",\"7280R3 Series\",\"Cloud vision\",\"CentOS\",\"filtered\",\"Ubuntu\",\"Microsoft Windows Server\",\"AlmaLinux\",\"MongDB\",\"git\"\n  \n];\n\nconst filtered = items.map(item => {\n  const description = (item.json.description || \"\").toLowerCase();\n\n  const matchedProducts = products.filter(product =>\n    description.includes(product.toLowerCase())\n  );\n\n  return {\n    json: {\n      ...item.json,\n      matchedProducts\n    }\n  };\n})\n// กรองเอาเฉพาะ item ที่ matchedProducts มีคำอย่างน้อย 1 คำ\n.filter(item => item.json.matchedProducts.length > 0);\n\nreturn filtered;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        208,
+        48
+      ],
+      "id": "566416ec-7cfe-40b6-a2bc-bafa83366dc1",
+      "name": "Code2"
+    },
+    {
+      "parameters": {
+        "url": "https://www.techtalkthai.com/category/security/feed/",
+        "options": {
+          "ignoreSSL": false
+        }
+      },
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [
+        -416,
+        -288
+      ],
+      "id": "169802d4-b850-42ed-812c-e138c7c888cd",
+      "name": "RSS Read"
+    },
+    {
+      "parameters": {
+        "maxItems": 2
+      },
+      "type": "n8n-nodes-base.limit",
+      "typeVersion": 1,
+      "position": [
+        -208,
+        -288
+      ],
+      "id": "a171dcbb-2000-40c6-84c5-0f99a80d660e",
+      "name": "Limit"
+    },
+    {
+      "parameters": {
+        "url": "https://www.fortiguard.com/rss/ir.xml",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [
+        -416,
+        256
+      ],
+      "id": "62ab6e2e-be4b-4fd9-aba4-e7bcba631744",
+      "name": "RSS Read1"
+    },
+    {
+      "parameters": {
+        "url": "https://forums.veeam.com/feed/forum/2",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [
+        -416,
+        464
+      ],
+      "id": "feec4b59-1dc2-4c04-a7c9-a11959d3ae2e",
+      "name": "RSS Read2"
+    },
+    {
+      "parameters": {
+        "jsCode": "const now = new Date();\nconst threeDaysAgo = new Date();\nthreeDaysAgo.setDate(now.getDate() - 2);\n\nreturn items.filter(item => {\n  const pubDate = new Date(item.json.isoDate);\n  return pubDate >= threeDaysAgo && pubDate <= now;\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        16,
+        336
+      ],
+      "id": "574aedb0-ecf7-457a-b7ce-ca648d99ae13",
+      "name": "Code3"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        -208,
+        336
+      ],
+      "id": "408432f0-9c4f-4e87-9996-603eb395e834",
+      "name": "Merge"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f562adc3-093f-4b70-97f2-6d907a741bc9",
+              "name": "Title",
+              "value": "={{ $json.cveId }}",
+              "type": "string"
+            },
+            {
+              "id": "c1a8334f-796d-41f5-98a9-98fb629afec8",
+              "name": "Date",
+              "value": "={{ $json.timeCreated }}",
+              "type": "string"
+            },
+            {
+              "id": "61aa26cd-73d1-477c-90a0-61f729463734",
+              "name": "Content",
+              "value": "={{ $json.description }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        448,
+        48
+      ],
+      "id": "30b948d5-7f99-4d3e-9a87-5bc317c41e7a",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a3529d65-3b15-4f33-bf32-44df9b95e3ae",
+              "name": "Title",
+              "value": "={{ $json.title }}",
+              "type": "string"
+            },
+            {
+              "id": "7b64267b-40de-45b1-87ca-aaaa6de65cae",
+              "name": "Date",
+              "value": "={{ $json.isoDate }}",
+              "type": "string"
+            },
+            {
+              "id": "0040f1c0-78b7-496e-b94e-66694c0a8bee",
+              "name": "Content",
+              "value": "={{ $json.content }}{{ $json.contentSnippet }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        448,
+        240
+      ],
+      "id": "0ab765ac-f7bf-4d15-980a-f0db76ae6989",
+      "name": "Edit Fields1"
+    },
+    {
+      "parameters": {
+        "numberInputs": 3
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        736,
+        32
+      ],
+      "id": "74ab5d6e-608e-44df-b323-013886d66391",
+      "name": "Merge1"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "24c70b1c-0c09-4a05-bb35-23fd23e065dd",
+              "name": "Title",
+              "value": "={{ $('Limit').item.json.title }}",
+              "type": "string"
+            },
+            {
+              "id": "3f933ca9-3e00-4814-8bf3-6dc3997808eb",
+              "name": "Date",
+              "value": "={{ $('Limit').item.json.pubDate }}",
+              "type": "string"
+            },
+            {
+              "id": "d408d545-59c5-438b-84ab-3ae1d5e2dc4e",
+              "name": "Content",
+              "value": "={{ $json.output }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        448,
+        -160
+      ],
+      "id": "d5c852b4-ef55-42a2-bf20-64445fe7ca99",
+      "name": "Edit Fields2"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "RSS Read",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Code",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "RSS Read1",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "RSS Read2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Code1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code1": {
+      "main": [
+        [
+          {
+            "node": "Code2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code2": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RSS Read": {
+      "main": [
+        [
+          {
+            "node": "Limit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Limit": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RSS Read1": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RSS Read2": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Code3": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Code3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Merge1",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Edit Fields1": {
+      "main": [
+        [
+          {
+            "node": "Merge1",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Edit Fields2": {
+      "main": [
+        [
+          {
+            "node": "Merge1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "103db313-a888-4720-bdf9-e9f56db32a39",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "99cfd4ccd320fa10a16c14ffdca72ac62da03cc9b21313c8650f21453c6eaedd"
+  },
+  "id": "bPkAkxJ1MeeQOhhm",
+  "tags": []
+}
